@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#030913">
+<meta name="description" content="Panel de control personal de Mon Cherryl">
+<title>Mon Cherryl — Centro de control</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="ui-enhancements.css">
+
+<style>
+  .map-section {
+    position: relative;
+    margin-top: 18px;
+    padding: 22px;
+    overflow: hidden;
+    border: 1px solid rgba(55, 232, 255, .18);
+    border-radius: 21px;
+    background: linear-gradient(145deg, rgba(8, 31, 51, .82), rgba(3, 16, 30, .72));
+    box-shadow: 0 20px 60px rgba(0, 0, 0, .18);
+    backdrop-filter: blur(18px);
+  }
+  .map-section::before {
+    position: absolute; top: 0; left: 8%; width: 84%; height: 1px; content: '';
+    background: linear-gradient(90deg, transparent, var(--cyan), transparent);
+    box-shadow: 0 0 15px var(--cyan);
+  }
+  .map-heading { display: flex; align-items: center; justify-content: space-between; gap: 15px; margin-bottom: 16px; }
+  .map-title { display: flex; align-items: center; gap: 12px; }
+  .map-title-icon {
+    display: grid; width: 33px; height: 33px; place-items: center;
+    border: 1px solid rgba(55, 232, 255, .25); border-radius: 9px; color: var(--cyan);
+    background: rgba(55, 232, 255, .1); font-size: 18px; text-shadow: 0 0 10px var(--cyan);
+  }
+  .map-location { color: var(--muted); font-size: 11px; }
+  .map-button {
+    padding: 9px 13px; border: 1px solid rgba(55, 232, 255, .35); border-radius: 9px;
+    color: var(--cyan); background: rgba(55, 232, 255, .08); cursor: pointer;
+    font-size: 11px; font-weight: 700; transition: .25s ease;
+  }
+  .map-button:hover { color: #00131d; background: var(--cyan); box-shadow: 0 0 20px rgba(55, 232, 255, .35); transform: translateY(-2px); }
+  .map-frame { width: 100%; height: 280px; display: block; border: 1px solid rgba(95, 225, 255, .18); border-radius: 14px; filter: saturate(.85) contrast(1.05); }
+
+  /* Modal de configuración */
+  .settings-overlay {
+    position: fixed; inset: 0; z-index: 2000; display: none; place-items: center;
+    padding: 20px; background: rgba(1, 7, 16, .82); backdrop-filter: blur(10px);
+  }
+  .settings-overlay.open { display: grid; }
+  .settings-modal {
+    width: min(480px, 100%); max-height: 88vh; overflow-y: auto;
+    border: 1px solid rgba(55, 232, 255, .32); border-radius: 20px;
+    background: linear-gradient(145deg, rgba(8, 35, 58, .98), rgba(3, 14, 28, .98));
+    box-shadow: 0 0 45px rgba(55, 232, 255, .18), 0 25px 80px rgba(0, 0, 0, .55);
+    padding: 22px;
+  }
+  .settings-modal h3 { margin-top: 0; }
+  .settings-modal label { display: block; margin: 14px 0 6px; font-size: 11px; color: var(--muted); }
+  .settings-modal input {
+    width: 100%; padding: 10px 12px; border: 1px solid rgba(55, 232, 255, .22);
+    border-radius: 9px; background: rgba(1, 10, 20, .7); color: var(--text); font-size: 13px; outline: none;
+  }
+  .settings-modal input:focus, .settings-modal select:focus { border-color: var(--cyan); }
+  .settings-modal select {
+    width: 100%; padding: 10px 12px; border: 1px solid rgba(55,232,255,.22); border-radius: 10px;
+    color: var(--text); background: rgba(1,10,20,.7); font-size: 12px; outline: none;
+  }
+  .settings-modal select option { background: #041220; color: var(--text); }
+  .settings-actions { display: flex; gap: 10px; margin-top: 20px; }
+  .settings-actions button {
+    flex: 1; padding: 11px; border: 0; border-radius: 9px; cursor: pointer; font-weight: 700; font-size: 12px;
+  }
+  .settings-save { color: #00131d; background: linear-gradient(135deg, #b7fbff, var(--cyan), var(--blue)); }
+  .settings-close { color: var(--muted); background: rgba(255,255,255,.06); }
+  .settings-hint { font-size: 10px; color: var(--muted); margin-top: 14px; line-height: 1.5; }
+
+  .map-heading-actions { display: flex; gap: 8px; }
+  .map-toggle-btn {
+    padding: 9px 13px; border: 1px solid rgba(55, 232, 255, .2); border-radius: 9px;
+    color: var(--muted); background: rgba(255,255,255,.04); cursor: pointer;
+    font-size: 11px; font-weight: 700; transition: .25s ease; white-space: nowrap;
+  }
+  .map-toggle-btn:hover { color: var(--text); border-color: rgba(55, 232, 255, .4); }
+
+  /* --- Sidebar como panel deslizable + mapa colapsado en móvil --- */
+  .hamburger-btn, .sidebar-close-btn, .sidebar-backdrop { display: none; }
+
+  @media (max-width: 760px) {
+    .hamburger-btn {
+      display: flex; flex-direction: column; justify-content: center; gap: 4px;
+      width: 34px; height: 34px; padding: 0; border: 1px solid rgba(55,232,255,.25);
+      border-radius: 8px; background: rgba(55,232,255,.08); cursor: pointer;
+    }
+    .hamburger-btn span { display:block; width: 16px; height: 2px; margin: 0 auto; background: var(--cyan); border-radius: 2px; }
+
+    .sidebar-close-btn {
+      display: block; margin-left: auto; width: 28px; height: 28px; border: 0; border-radius: 7px;
+      color: var(--muted); background: rgba(255,255,255,.06); cursor: pointer; font-size: 13px;
+    }
+
+    .sidebar-backdrop.open { display: block; position: fixed; inset: 0; z-index: 1400; background: rgba(1,7,16,.62); backdrop-filter: blur(4px); }
+
+    .layout { display: block; }
+    .sidebar {
+      position: fixed; top: 0; left: 0; z-index: 1500;
+      width: min(270px, 82vw); height: 100dvh; min-height: 100dvh;
+      transform: translateX(-105%);
+      transition: transform .28s ease;
+      box-shadow: 20px 0 60px rgba(0,0,0,.5);
+    }
+    .sidebar.open { transform: translateX(0); }
+    .workspace, .sidebar-card, .sidebar-footer { display: block; }
+    .menu { display: grid; overflow-x: visible; }
+    .menu-label { display: block; }
+  }
+
+  @media (max-width: 680px) {
+    .map-section { margin-top: 10px; padding: 13px; border-radius: 15px; }
+    .map-heading { align-items: flex-start; flex-direction: column; gap: 10px; margin-bottom: 10px; }
+    .map-heading-actions { width: 100%; }
+    .map-button, .map-toggle-btn { flex: 1; padding: 8px; }
+    .map-location { font-size: 9px; }
+
+    /* Mapa colapsado por defecto: solo se ve al tocar "Mostrar mapa" */
+    .map-section:not(.expanded) .map-frame { display: none; }
+    .map-frame { height: 220px; border-radius: 10px; }
+
+    /* Compactación general para que quepa lo más posible en una pantalla */
+    .main { padding: 14px 12px 10px; }
+    .header { margin-bottom: 12px; }
+    h1 { margin: 3px 0 2px; font-size: 21px; letter-spacing: -.8px; }
+    .welcome { display: none; }
+    .breadcrumb { font-size: 9px; }
+    .command-bar { margin-bottom: 10px !important; padding: 8px 12px !important; }
+
+    .metrics { grid-template-columns: repeat(2, 1fr) !important; gap: 7px; margin-bottom: 8px; }
+    .metric-card { padding: 8px 10px; gap: 8px; border-radius: 11px; }
+    .metric-icon { width: 24px; height: 24px; font-size: 12px; border-radius: 7px; }
+    .metric-card small { font-size: 8px; }
+    .metric-card strong { margin-top: 1px; font-size: 11px; }
+
+    .core-section { padding: 12px 12px 9px; border-radius: 15px; }
+    .core-content {
+      flex-direction: row !important; text-align: left !important;
+      gap: 12px !important; min-height: unset !important;
+    }
+    .core-wrapper { flex: 0 0 auto; width: 78px; height: 78px; }
+    .orbit-one { inset: 2px; }
+    .orbit-two { inset: 10px; }
+    .orbit-three { inset: 17px; }
+    .core { width: 42px; height: 42px; }
+    .core span { font-size: 17px; }
+    .core-info { max-width: 100%; }
+    #stateText { margin: 2px 0 4px; font-size: 12px; }
+    .listening-line { justify-content: flex-start !important; font-size: 9px; }
+    .core-footer { gap: 5px 10px; margin-top: 8px; font-size: 8px; }
+
+    .dashboard-grid { gap: 8px !important; margin-top: 8px; }
+    .telemetry { min-height: unset !important; padding: 12px !important; }
+    .telemetry-row { margin: 6px 0 !important; }
+
+    .quick-actions { display: none; }
+
+    .bottom-grid { margin-top: 8px !important; }
+    .response-box { padding: 12px !important; }
+    .response-box .response { font-size: 11px !important; }
+    .activity-box { display: none; }
+
+    .voice-controls { margin-top: 10px !important; }
+    .mic-btn { padding: 8px 10px !important; font-size: 10px; }
+
+    .main-footer { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="scanlines"></div>
+<div class="background-grid"></div>
+<div class="background-glow glow-one"></div>
+<div class="background-glow glow-two"></div>
+
+<div class="layout">
+  <div id="sidebarBackdrop" class="sidebar-backdrop"></div>
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">
+      <div class="logo">⌬</div>
+      <div>
+        <h2>Mon <span>Cherryl</span></h2>
+        <small>Asistente personal</small>
+      </div>
+      <button id="btnSidebarClose" class="sidebar-close-btn" type="button" aria-label="Cerrar menú">✕</button>
+    </div>
+
+    <div class="workspace">
+      <span class="workspace-label">ESPACIO PERSONAL</span>
+      <button class="workspace-button" type="button">
+        <span class="workspace-avatar">TÚ</span>
+        <span class="workspace-name">Mi espacio</span>
+        <span class="chevron">⌄</span>
+      </button>
+    </div>
+
+    <nav class="menu" aria-label="Navegación principal">
+      <span class="menu-label">CENTRO DE CONTROL</span>
+
+      <button class="menu-item active" type="button">
+        <span class="menu-icon">⌬</span>
+        <span>Visión general</span>
+      </button>
+
+      <button id="btnPartnerChat" class="menu-item" type="button">
+        <span class="menu-icon">♡</span>
+        <span>Hablar con mi pareja</span>
+      </button>
+
+      <button id="btnHistory" class="menu-item" type="button">
+        <span class="menu-icon">◷</span>
+        <span>Historial</span>
+        <em id="historyCount">0</em>
+      </button>
+
+      <button id="btnProtocolsMenu" class="menu-item" type="button">
+        <span class="menu-icon">✦</span>
+        <span>Protocolos</span>
+      </button>
+
+      <button id="btnSettingsMenu" class="menu-item" type="button">
+        <span class="menu-icon">⚙</span>
+        <span>Preferencias</span>
+      </button>
+    </nav>
+
+    <div class="sidebar-card">
+      <div class="sidebar-card-icon">✦</div>
+      <strong>Protocolos personales</strong>
+      <p>Automatiza tareas y convierte tus ideas en acciones reutilizables.</p>
+      <button id="btnAddProtocol" type="button">Crear protocolo <span>→</span></button>
+    </div>
+
+    <div class="sidebar-footer">
+      <i class="online-dot"></i>
+      <div>
+        <strong>Mon Cherryl está lista</strong>
+        <span id="footerStatus">Todos los sistemas activos</span>
+      </div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="header">
+      <div>
+        <div class="breadcrumb">
+          <span>Mi espacio</span>
+          <i>/</i>
+          <strong>Centro de control</strong>
+        </div>
+        <h1>Panel de control</h1>
+        <p class="welcome">Tu centro inteligente para pensar, crear y ejecutar.</p>
+      </div>
+
+      <div class="header-actions">
+        <button id="btnSidebarToggle" class="hamburger-btn" type="button" aria-label="Abrir menú">
+          <span></span><span></span><span></span>
+        </button>
+        <div class="system-chip"><i></i> SISTEMA ONLINE</div>
+        <div class="profile">TÚ</div>
+      </div>
+    </header>
+
+    <section class="command-bar">
+      <span class="command-symbol">⌘</span>
+      <input id="commandInput" type="text" placeholder="Escribe un comando para Mon Cherryl..." aria-label="Comando para Mon Cherryl">
+      <button id="btnCommand" class="mic-btn command-submit" type="button">
+        <span>Ejecutar</span>
+        <small>↵</small>
+      </button>
+    </section>
+
+    <section class="metrics" aria-label="Información del tiempo">
+      <article class="metric-card">
+        <span class="metric-icon purple">☁</span>
+        <div>
+          <small>CLIMA ACTUAL</small>
+          <strong id="weatherStatus">Detectando...</strong>
+        </div>
+      </article>
+
+      <article class="metric-card">
+        <span class="metric-icon cyan">◷</span>
+        <div>
+          <small>HORA LOCAL</small>
+          <strong id="localTime">--:--</strong>
+        </div>
+      </article>
+
+      <article class="metric-card">
+        <span class="metric-icon green">⌖</span>
+        <div>
+          <small>UBICACIÓN ACTUAL</small>
+          <strong id="currentLocation">Sin detectar</strong>
+        </div>
+      </article>
+
+      <article class="metric-card">
+        <span class="metric-icon orange">°</span>
+        <div>
+          <small>TEMPERATURA</small>
+          <strong id="temperature">--°C</strong>
+        </div>
+      </article>
+    </section>
+
+    <section class="map-section" id="mapSection" aria-label="Mapa de ubicación">
+      <div class="map-heading">
+        <div class="map-title">
+          <div class="map-title-icon">⌖</div>
+          <div>
+            <span class="eyebrow">UBICACIÓN</span>
+            <h3>Mapa de posición actual</h3>
+            <span id="mapLocation" class="map-location">Pulsa "Detectar mi ubicación"</span>
+          </div>
+        </div>
+        <div class="map-heading-actions">
+          <button id="btnMapLocation" class="map-button" type="button">Detectar mi ubicación</button>
+          <button id="btnMapToggle" class="map-toggle-btn" type="button" aria-expanded="false">Mostrar mapa</button>
+        </div>
+      </div>
+      <iframe id="locationMap" class="map-frame" title="Mapa de ubicación actual"
+        src="https://www.openstreetmap.org/export/embed.html?bbox=-74.105%2C4.685%2C-74.039%2C4.737&layer=mapnik"
+        loading="lazy" allowfullscreen></iframe>
+    </section>
+
+    <section class="dashboard-grid">
+      <section class="core-section">
+        <div class="section-topline">
+          <span class="eyebrow">NÚCLEO DE INTELIGENCIA <b>v2.4</b></span>
+          <span class="secure-badge">● CONEXIÓN PRIVADA</span>
+        </div>
+
+        <div class="core-content">
+          <div class="core-wrapper">
+            <div class="orbit orbit-one"></div>
+            <div class="orbit orbit-two"></div>
+            <div class="orbit orbit-three"></div>
+            <div class="core" id="core"><span>⌬</span></div>
+          </div>
+
+          <div class="core-info">
+            <span class="eyebrow">ESTADO DE MON CHERRYL</span>
+            <p id="stateText">Lista para ayudarte</p>
+            <div class="listening-line">
+              <i></i>
+              <span id="listeningText">Di "Hola" o escribe un comando</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="core-footer">
+          <span>● Micrófono disponible</span>
+          <span>● Memoria protegida</span>
+          <span>● Respuesta instantánea</span>
+        </div>
+      </section>
+
+      <aside class="telemetry">
+        <div class="panel-title">
+          <span><i>◈</i> TELEMETRÍA</span>
+          <small>EN TIEMPO REAL</small>
+        </div>
+        <div class="telemetry-row"><span>Procesamiento</span><strong id="telProc">0%</strong><b><i id="telProcBar" style="width:0%"></i></b></div>
+        <div class="telemetry-row"><span>Memoria contextual</span><strong id="telMem">0%</strong><b><i id="telMemBar" style="width:0%"></i></b></div>
+        <div class="telemetry-row"><span>Conexión con el servidor</span><strong class="ok" id="telConn">VERIFICANDO</strong><b><i id="telConnBar" style="width:0%"></i></b></div>
+        <div class="telemetry-footer"><span class="signal">▂▅▇</span><span id="telLatency">Latencia --ms</span></div>
+      </aside>
+    </section>
+
+    <section class="quick-actions">
+      <div class="section-heading">
+        <div class="section-icon">✦</div>
+        <div>
+          <span class="eyebrow">ACCESO RÁPIDO</span>
+          <h3>¿Qué quieres hacer?</h3>
+        </div>
+      </div>
+
+      <div class="action-grid">
+        <button class="action-card" data-command="Organiza mis ideas de hoy en una lista clara">
+          <span>✧</span><strong>Organizar ideas</strong><small>Ordena tus pensamientos</small>
+        </button>
+        <button class="action-card" data-command="Crea una lista de tareas para hoy">
+          <span>☷</span><strong>Nueva lista</strong><small>Planifica tu día</small>
+        </button>
+        <button class="action-card" data-command="Haz un resumen breve de lo que hemos hablado">
+          <span>◉</span><strong>Crear resumen</strong><small>Sintetiza información</small>
+        </button>
+        <button class="action-card" data-command="Dame 5 ideas creativas sobre algo random e interesante">
+          <span>⟡</span><strong>Lluvia de ideas</strong><small>Activa tu creatividad</small>
+        </button>
+      </div>
+    </section>
+
+    <section class="bottom-grid">
+      <section class="response-box">
+        <div class="section-heading">
+          <div class="section-icon">⌁</div>
+          <div>
+            <span class="eyebrow">ÚLTIMA ACTIVIDAD</span>
+            <h3>Respuesta de Mon Cherryl</h3>
+          </div>
+          <span id="activityLabel" class="live-label">EN ESPERA</span>
+        </div>
+
+        <div class="response">
+          <span>"</span>
+          <p id="responseText">Esperando tu próximo comando...</p>
+        </div>
+      </section>
+
+      <section class="activity-box">
+        <div class="panel-title">
+          <span><i>◷</i> ACTIVIDAD RECIENTE</span>
+        </div>
+        <div id="activityList">
+          <div class="activity-item"><i class="green-dot"></i><span>Sesión iniciada</span><small>Ahora</small></div>
+        </div>
+      </section>
+    </section>
+
+    <section class="voice-controls">
+      <button id="btnMic" class="mic-btn" type="button">
+        <span>🎤</span>
+        <strong id="micLabel">Activar voz</strong>
+        <small>⌘ K</small>
+      </button>
+
+      <button id="btnStopSpeech" class="stop-btn" type="button">
+        <span>■</span> Dejar de hablar
+      </button>
+
+      <div class="wave" id="wave">
+        <i></i><i></i><i></i><i></i><i></i>
+        <i></i><i></i><i></i><i></i><i></i>
+      </div>
+      <span class="voice-hint">Pulsa para hablar con Mon Cherryl</span>
+    </section>
+
+    <footer class="main-footer">
+      Mon Cherryl v2.4.0 <span>•</span> Privacidad protegida <span>•</span> <span id="syncFooter">Sin sincronizar</span>
+    </footer>
+  </main>
+</div>
+
+<!-- Modal de configuración -->
+<div id="settingsOverlay" class="settings-overlay">
+  <div class="settings-modal">
+    <h3>⚙ Configuración de conexión</h3>
+
+    <label for="cfgMode">Modo de conexión</label>
+    <select id="cfgMode">
+      <option value="direct">Directo — solo pego mis API keys (sin backend)</option>
+      <option value="backend">Con backend propio (el zip de FastAPI)</option>
+    </select>
+
+    <div id="directFields">
+      <p class="welcome" style="font-size:11px;">Mon Cherryl llamará a OpenRouter (y a ElevenLabs si quieres voz clonada) directamente desde este teléfono, usando tus propias claves.</p>
+
+      <label for="cfgOpenRouterKey">OpenRouter API key</label>
+      <input id="cfgOpenRouterKey" type="password" placeholder="sk-or-v1-...">
+
+      <label for="cfgOpenRouterModel">Modelo de OpenRouter</label>
+      <input id="cfgOpenRouterModel" type="text" placeholder="meta-llama/llama-3.3-70b-instruct:free">
+
+      <label for="cfgElevenKey">ElevenLabs API key (opcional, para voz clonada)</label>
+      <input id="cfgElevenKey" type="password" placeholder="sk_...">
+
+      <label for="cfgVoiceId">Voice ID de ElevenLabs (opcional)</label>
+      <input id="cfgVoiceId" type="text" placeholder="Déjalo vacío para usar la voz del navegador">
+    </div>
+
+    <div id="backendFields">
+      <p class="welcome" style="font-size:11px;">Estos datos conectan la interfaz con tu backend (el que subiste en el zip).</p>
+
+      <label for="cfgApiUrl">URL de tu backend</label>
+      <input id="cfgApiUrl" type="text" placeholder="https://tu-servidor.com">
+
+      <label for="cfgApiKey">INTERNAL_API_KEY</label>
+      <input id="cfgApiKey" type="password" placeholder="La misma que pusiste en tu .env">
+    </div>
+
+    <label for="cfgMyName">Tu nombre (para el chat de pareja)</label>
+    <input id="cfgMyName" type="text" placeholder="Ej: Juan">
+
+    <label for="cfgPartnerName">Nombre de tu pareja</label>
+    <input id="cfgPartnerName" type="text" placeholder="Ej: María">
+
+    <div class="settings-actions">
+      <button class="settings-close" id="btnCloseSettings" type="button">Cancelar</button>
+      <button class="settings-save" id="btnSaveSettings" type="button">Guardar</button>
+    </div>
+
+    <p class="settings-hint">
+      Estos datos se guardan solo en este teléfono (localStorage). En modo directo, tus claves viajan desde este navegador hasta OpenRouter/ElevenLabs en cada mensaje — no pasan por ningún servidor tuyo, pero tampoco están tan protegidas como en modo backend. No compartas este teléfono/PWA con nadie en quien no confíes. El chat de pareja en tiempo real entre dos teléfonos sí necesita el backend (alguien tiene que guardar los mensajes en un sitio que ambos puedan leer). Consigue tu clave gratis en openrouter.ai/keys — el modelo por defecto (Llama 3.3 70B) no tiene costo.
+    </p>
+  </div>
+</div>
+
+<script src="script.js"></script>
+</body>
+</html>
